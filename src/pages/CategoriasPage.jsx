@@ -8,10 +8,12 @@ import { useTituloPagina } from '../hooks/useTituloPagina';
 export const CategoriasPage = () => {
   useTituloPagina('Categorías');
   const navigate = useNavigate();
-  const { productos, categorias } = useProductos();
+  const { productos, categorias, cargando, error } = useProductos();
 
   return (
     <MainLayoutTemplate tituloHeader="Categorías">
+      {cargando && <p className="text-muted">Cargando categorías...</p>}
+      {error && <div className="alert alert-danger" role="alert">{error}</div>}
       <div className="row row-cols-1 row-cols-sm-2 row-cols-lg-4 g-3">
         {categorias.map((cat) => {
           const cantidad = productos.filter((p) => p.categoria === cat).length;

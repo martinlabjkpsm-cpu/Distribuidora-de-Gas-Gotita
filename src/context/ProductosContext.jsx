@@ -1,55 +1,78 @@
-// ProductosContext: el puente entre el service (los datos) y las pantallas (React).
-// Guarda la lista en el estado de React y llama al service cuando alguien crea, edita o elimina.
-// Así el catálogo y el panel de administración siempre muestran lo mismo.
-import React, { createContext, useContext, useState } from 'react';
-import * as productoService from '../services/productoService';
+// ProductosContext: el puente entre la API (catálogo) y las pantallas.
+import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import { catalogoApiService } from '../services/catalogoApiService';
+import { obtenerMensajeError } from '../services/errores';
 
 const ProductosContext = createContext(null);
 
 export function ProductosProvider({ children }) {
-  const [productos, setProductos] = useState(() => productoService.listarProductos());
-  const [categorias, setCategorias] = useState(() => productoService.listarCategorias());
+  const [productos, setProductos] = useState([]);
+  const [listaCategorias, setListaCategorias] = useState([]); 
+  const [cargando, setCargando] = useState(true);
+  const [error, setError] = useState('');
 
-  const recargar = () => {
-    setProductos(productoService.listarProductos());
-    setCategorias(productoService.listarCategorias());
+ 
+  const recargar = useCallback(async () => {
+    try {
+      const [listaProductos, categoriasApi] = await Promise.all([
+        catalogoApiService.listarProductos(),
+        catalogoApiService.listarCategorias(),
+      ]);
+      setProductos(listaProductos);
+      setListaCategorias(categoriasApi);
+      setError('');
+    } catch (err) {
+      setError(obtenerMensajeError(err));
+    } finally {
+      setCargando(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    recargar();
+  }, [recargar]);
+
+ 
+  const categorias = listaCategorias.map((c) => c.nombre);
+
+  const idCategoria = (nombre) => {
+    const encontrada = listaCategorias.find((c) => c.nombre === nombre);
+    if (!encontrada) throw new Error(`No existe la categoría "${nombre}".`);
+    return encontrada.id;
   };
 
-  // Cada función pide el cambio al service y vuelve a leer la lista.
-  // Si el service lanza un error (ej: código repetido), el error sube al formulario que llamó.
-  const crear = (datos) => {
-    productoService.crearProducto(datos);
-    recargar();
+   const crear = async (datos) => {
+    await catalogoApiService.crearProducto(datos);
+    await recargar();
   };
 
-  const actualizar = (codigo, cambios) => {
-    productoService.actualizarProducto(codigo, cambios);
-    recargar();
+
+  const actualizar = async (codigo, cambios) => {
+    const actual = productos.find((p) => p.codigo === codigo) || {};
+    await catalogoApiService.actualizarProducto(codigo, { ...actual, ...cambios, codigo });
+    await recargar();
   };
 
-  const eliminar = (codigo) => {
-    productoService.eliminarProducto(codigo);
-    recargar();
+  const eliminar = async (codigo) => {
+    await catalogoApiService.eliminarProducto(codigo);
+    await recargar();
   };
 
-  const descontarStock = (items) => {
-    productoService.descontarStock(items);
-    recargar();
+  const descontarStock = () => recargar();
+
+  const crearCategoria = async (nombre) => {
+    await catalogoApiService.crearCategoria(nombre);
+    await recargar();
   };
 
-  const crearCategoria = (nombre) => {
-    productoService.crearCategoria(nombre);
-    recargar();
+  const actualizarCategoria = async (nombreActual, nombreNuevo) => {
+    await catalogoApiService.renombrarCategoria(idCategoria(nombreActual), nombreNuevo);
+    await recargar();
   };
 
-  const actualizarCategoria = (nombreActual, nombreNuevo) => {
-    productoService.actualizarCategoria(nombreActual, nombreNuevo);
-    recargar();
-  };
-
-  const eliminarCategoria = (nombre) => {
-    productoService.eliminarCategoria(nombre);
-    recargar();
+  const eliminarCategoria = async (nombre) => {
+    await catalogoApiService.eliminarCategoria(idCategoria(nombre));
+    await recargar();
   };
 
   return (
@@ -57,6 +80,8 @@ export function ProductosProvider({ children }) {
       value={{
         productos,
         categorias,
+        cargando,
+        error,
         crear,
         actualizar,
         eliminar,
@@ -72,7 +97,6 @@ export function ProductosProvider({ children }) {
   );
 }
 
-// Hook propio: const { productos, crear } = useProductos()
 export function useProductos() {
   const contexto = useContext(ProductosContext);
   if (!contexto) {

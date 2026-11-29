@@ -1,17 +1,25 @@
 import React from 'react';
 import { Boton, LinkNav } from '../Atoms';
 
-// Ruta del portal según el rol de quien inició sesión.
-const rutaPortal = (rol) => {
-  const r = String(rol || '').toUpperCase();
-  if (r === 'ADMINISTRADOR') return '/admin';
-  if (r === 'OPERADOR') return '/operador';
-  if (r === 'REPARTIDOR') return '/repartidor';
-  return '/cliente';
+// Menú según el rol de quien inició sesión (las mismas rutas que protege RutaProtegida en App.jsx).
+// El menú solo guía: la seguridad real la vuelve a validar la API con el token en cada solicitud.
+const enlacesPorRol = {
+  CLIENTE: [
+    { ruta: '/cliente', texto: 'Hacer pedido' },
+    { ruta: '/mis-pedidos', texto: 'Mis pedidos' },
+  ],
+  OPERADOR: [{ ruta: '/operador', texto: 'Central de despacho' }],
+  REPARTIDOR: [{ ruta: '/repartidor', texto: 'Mis entregas' }],
+  ADMINISTRADOR: [
+    { ruta: '/admin', texto: 'Administración' },
+    { ruta: '/operador', texto: 'Despacho' },
+    { ruta: '/repartidor', texto: 'Entregas' },
+  ],
 };
 
+export const enlacesSegunRol = (rol) => enlacesPorRol[String(rol || '').toUpperCase()] || [];
+
 // Organismo: barra de navegación responsiva (se colapsa en celular con el botón ☰).
-// No conoce el router: recibe onNavegar y onLogout por props desde la plantilla.
 export const EncabezadoPrincipal = ({
   titulo = 'Gas Gotita',
   usuario = null,
@@ -21,6 +29,7 @@ export const EncabezadoPrincipal = ({
   onLogout,
 }) => {
   const esCliente = usuario && String(usuario.rol).toUpperCase() === 'CLIENTE';
+  const enlacesRol = usuario ? enlacesSegunRol(usuario.rol) : [];
 
   return (
     <header className="navbar navbar-expand-lg navbar-dark bg-danger shadow-sm">
@@ -66,13 +75,19 @@ export const EncabezadoPrincipal = ({
             {usuario ? (
               <>
                 <span className="text-white small d-none d-md-inline">
-                  Hola, <strong>{usuario.nombre}</strong>
+                  Hola, <strong>{usuario.nombre}</strong>{' '}
+                  <span className="badge bg-light text-danger">{usuario.rol}</span>
                 </span>
-                {esCliente && (
-                  <Boton texto="Mis pedidos" variante="outline-light" tamano="sm" onClick={() => onNavegar('/mis-pedidos')} />
-                )}
-                <Boton texto="Mi portal" variante="outline-light" tamano="sm" onClick={() => onNavegar(rutaPortal(usuario.rol))} />
-                <Boton texto="Cerrar sesión" variante="outline-light" tamano="sm" onClick={onLogout} />
+                {enlacesRol.map((enlace) => (
+                  <Boton
+                    key={enlace.ruta}
+                    texto={enlace.texto}
+                    variante="outline-light"
+                    tamano="sm"
+                    onClick={() => onNavegar(enlace.ruta)}
+                  />
+                ))}
+                <Boton texto="Cerrar sesión" variante="light" tamano="sm" className="text-danger" onClick={onLogout} />
               </>
             ) : (
               <>

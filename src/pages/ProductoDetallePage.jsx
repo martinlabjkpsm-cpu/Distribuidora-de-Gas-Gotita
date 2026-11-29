@@ -11,12 +11,28 @@ import { formatearMoneda } from '../utils/formato';
 export const ProductoDetallePage = () => {
   const navigate = useNavigate();
   const params = useParams();
-  const { productos } = useProductos();
+  const { productos, cargando, error } = useProductos();
   const { agregarAlCarrito } = useCart();
   const [agregado, setAgregado] = useState(false);
 
   const producto = productos.find((p) => p.codigo === params.id);
-  useTituloPagina(producto ? producto.producto : 'Producto no encontrado');
+  useTituloPagina(producto ? producto.producto : 'Producto');
+
+  // Mientras llega GET /productos no se puede saber si el código existe.
+  if (cargando) {
+    return (
+      <MainLayoutTemplate>
+        <p className="text-muted">Cargando producto...</p>
+      </MainLayoutTemplate>
+    );
+  }
+  if (error) {
+    return (
+      <MainLayoutTemplate tituloHeader="No se pudo cargar el producto">
+        <div className="alert alert-danger" role="alert">{error}</div>
+      </MainLayoutTemplate>
+    );
+  }
 
   if (!producto) {
     return (

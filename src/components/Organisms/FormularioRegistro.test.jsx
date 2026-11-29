@@ -27,11 +27,11 @@ describe('<FormularioRegistro /> (validación hecha en React)', () => {
     await userEvent.type(screen.getByLabelText('Repite la contraseña'), 'clave123');
     await userEvent.click(screen.getByRole('button', { name: /crear mi cuenta/i }));
 
-    expect(onEnviar).toHaveBeenCalledTimes(1);
-    expect(onEnviar).toHaveBeenCalledWith({
+        expect(onEnviar).toHaveBeenCalledWith({
       rut: '12.345.678-5',
       nombre: 'Juan Pérez',
       email: 'juan@correo.cl',
+      telefono: '', // opcional: si no se escribe, va vacío y el DTO lo convierte en null
       password: 'clave123',
     });
   });

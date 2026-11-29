@@ -12,7 +12,7 @@ import { useProductos } from '../context/ProductosContext';
 import { useAuth } from '../context/AuthContext';
 import { usuarioApiService } from '../services/usuarioApiService';
 import { obtenerMensajeError, obtenerErroresDeCampos } from '../services/errores';
-import { pedidoService } from '../services/pedidoService';
+import { pedidoApiService } from '../services/pedidoApiService';
 import { formatearMoneda, formatearFecha } from '../utils/formato';
 import { esStockCritico } from '../utils/precios';
 import { useTituloPagina } from '../hooks/useTituloPagina';
@@ -40,16 +40,15 @@ export const AdminPage = () => {
   } = useProductos();
 
   const [pestana, setPestana] = useState('RESUMEN');
-  // Usuarios desde la API: lista + estados de carga, error y guardado
   const [usuarios, setUsuarios] = useState([]);
   const [cargandoUsuarios, setCargandoUsuarios] = useState(true);
   const [errorCargaUsuarios, setErrorCargaUsuarios] = useState('');
   const [guardandoUsuario, setGuardandoUsuario] = useState(false);
   const [erroresCamposUsuario, setErroresCamposUsuario] = useState({});
-  const [pedidos, setPedidos] = useState(() => pedidoService.getPedidos());
+  const [pedidos, setPedidos] = useState([]); // GET /pedidos (la API devuelve todos al administrador)
   const [mensaje, setMensaje] = useState(null);
 
-  // Estado de cada sección
+
   const [productoEditar, setProductoEditar] = useState(null);
   const [errorProducto, setErrorProducto] = useState('');
   const [usuarioEditar, setUsuarioEditar] = useState(null);
@@ -70,28 +69,39 @@ export const AdminPage = () => {
   const cambiarPestana = (id) => {
     setPestana(id);
     setPorEliminar(null);
-    setPedidos(pedidoService.getPedidos()); // siempre ver los pedidos actualizados
-  };
+    cargarPedidos();   };
 
-  // ---------- Productos ----------
-  const guardarProducto = (datos) => {
+
+  const cargarPedidos = useCallback(async () => {
+    try {
+      setPedidos(await pedidoApiService.listar());
+    } catch (error) {
+      setMensaje({ texto: obtenerMensajeError(error), tipo: 'danger' });
+    }
+  }, []);
+
+  useEffect(() => {
+    cargarPedidos();
+  }, [cargarPedidos]);
+
+
+  const guardarProducto = async (datos) => {
     try {
       if (productoEditar) {
-        actualizar(productoEditar.codigo, datos);
+        await actualizar(productoEditar.codigo, datos);
         avisar(`Producto ${productoEditar.codigo} actualizado.`);
         setProductoEditar(null);
       } else {
-        crear(datos);
+        await crear(datos);
         avisar(`Producto ${datos.codigo.toUpperCase()} creado.`);
       }
       setErrorProducto('');
     } catch (error) {
-      setErrorProducto(error.message);
+      setErrorProducto(obtenerMensajeError(error)); // ej: 409 código repetido, 400 datos inválidos
     }
   };
 
-  // ---------- Usuarios (API) ----------
-  // READ: GET /usuarios
+
   const cargarUsuarios = useCallback(async () => {
     setCargandoUsuarios(true);
     setErrorCargaUsuarios('');
@@ -108,8 +118,6 @@ export const AdminPage = () => {
     cargarUsuarios();
   }, [cargarUsuarios]);
 
-  // CREATE: POST /usuarios | UPDATE: PUT /usuarios/{id} (+ PATCH /usuarios/{id}/rol si cambió el rol)
-  // Devuelve true si salió bien, para que el formulario se limpie.
   const guardarUsuario = async (datos) => {
     setGuardandoUsuario(true);
     setErrorUsuario('');
@@ -131,14 +139,14 @@ export const AdminPage = () => {
     } catch (error) {
       setErrorUsuario(obtenerMensajeError(error));
       setErroresCamposUsuario(obtenerErroresDeCampos(error));
-      if (usuarioEditar) await cargarUsuarios(); // por si el PUT pasó y falló solo el cambio de rol
+      if (usuarioEditar) await cargarUsuarios(); 
       return false;
     } finally {
       setGuardandoUsuario(false);
     }
   };
 
-  // UPDATE: PATCH /usuarios/{id}/activo
+
   const cambiarActivoUsuario = async (u) => {
     setGuardandoUsuario(true);
     try {
@@ -152,32 +160,31 @@ export const AdminPage = () => {
     }
   };
 
-  // ---------- Categorías ----------
-  const guardarCategoria = (e) => {
+ 
+  const guardarCategoria = async (e) => {
     e.preventDefault();
     try {
       if (categoriaEditar) {
-        actualizarCategoria(categoriaEditar, nombreCategoria);
+        await actualizarCategoria(categoriaEditar, nombreCategoria);
         avisar(`Categoría renombrada a ${nombreCategoria}.`);
         setCategoriaEditar(null);
       } else {
-        crearCategoria(nuevaCategoria);
+        await crearCategoria(nuevaCategoria);
         avisar(`Categoría ${nuevaCategoria} creada.`);
         setNuevaCategoria('');
       }
     } catch (error) {
-      avisar(error.message, 'danger');
+      avisar(obtenerMensajeError(error), 'danger');
     }
   };
 
-  // ---------- Eliminar con confirmación ----------
+ 
   const confirmarEliminacion = async () => {
     try {
-      if (porEliminar.tipo === 'producto') eliminar(porEliminar.id);
-      if (porEliminar.tipo === 'categoria') eliminarCategoria(porEliminar.id);
+      if (porEliminar.tipo === 'producto') await eliminar(porEliminar.id); 
+      if (porEliminar.tipo === 'categoria') await eliminarCategoria(porEliminar.id); 
       if (porEliminar.tipo === 'usuario') {
-        // DELETE /usuarios/{id} → 204. La API desactiva la cuenta para conservar sus pedidos.
-        await usuarioApiService.eliminar(porEliminar.id);
+       await usuarioApiService.eliminar(porEliminar.id);
         await cargarUsuarios();
         avisar(`${porEliminar.texto} eliminado (cuenta desactivada).`);
       } else {
@@ -260,7 +267,7 @@ export const AdminPage = () => {
                   ) : (
                     pedidosFiltrados.map((p) => (
                       <tr key={p.id}>
-                        <td className="fw-bold small">{p.id}</td>
+                        <td className="fw-bold small">{p.codigo}</td>
                         <td className="small">{p.clienteNombre}</td>
                         <td className="small">{formatearFecha(p.fecha)}</td>
                         <td className="small">{formatearMoneda(p.total)}</td>
