@@ -9,13 +9,11 @@ import { useCart } from '../context/CartContext';
 import { useTituloPagina } from '../hooks/useTituloPagina';
 
 // Página: catálogo. Sirve para tres rutas (ver App.jsx):
-//   /catalogo           todos los productos
-//   /categoria/:nombre  los de una categoría
-//   /buscar/:texto      el resultado de una búsqueda
+
 export const CatalogoPage = () => {
   const navigate = useNavigate();
   const params = useParams();
-  const { productos, categorias } = useProductos();
+  const { productos, categorias, cargando, error } = useProductos();
   const { agregarAlCarrito } = useCart();
   const [aviso, setAviso] = useState('');
 
@@ -74,6 +72,10 @@ export const CatalogoPage = () => {
           <Boton texto="Ir a confirmar pedido" variante="success" tamano="sm" onClick={() => navigate('/cliente')} />
         </div>
       )}
+
+      {/* Estados de la carga desde la API (GET /productos) */}
+      {cargando && <p className="text-muted">Cargando productos...</p>}
+      {error && <div className="alert alert-danger" role="alert">{error}</div>}
 
       <CatalogoGas
         productos={visibles}

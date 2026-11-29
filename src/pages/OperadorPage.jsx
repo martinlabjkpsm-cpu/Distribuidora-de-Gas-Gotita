@@ -1,9 +1,9 @@
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { MainLayoutTemplate } from '../components/Templates/MainLayoutTemplate';
 import { Title, Boton, Etiqueta } from '../components/Atoms';
 import { TarjetaResumenCaja } from '../components/Molecules';
-import { pedidoService } from '../services/pedidoService';
-import { usuarioService } from '../services/usuarioService';
+import { pedidoApiService } from '../services/pedidoApiService';
+import { obtenerMensajeError } from '../services/errores';
 import { formatearMoneda } from '../utils/formato';
 import { useTituloPagina } from '../hooks/useTituloPagina';
 
@@ -14,33 +14,79 @@ const estadosFiltro = [
   { valor: 'ENTREGADO', texto: 'Entregados', color: 'success' },
 ];
 
-// Página: la operadora ve todos los pedidos y los asigna a un repartidor.
+// Página: la operadora ve todos los pedidos, los asigna a un repartidor y los despacha.
+
 export const OperadorPage = () => {
   useTituloPagina('Central de despacho');
 
-  // La función dentro de useState lee los datos solo la primera vez.
-  const [pedidos, setPedidos] = useState(() => pedidoService.getPedidos());
-  const [repartidores] = useState(() =>
-    usuarioService.getUsuarios().filter((u) => u.rol?.toUpperCase() === 'REPARTIDOR' && u.activo !== false)
-  );
+  const [pedidos, setPedidos] = useState([]);
+  const [repartidores, setRepartidores] = useState([]);
+  const [cargando, setCargando] = useState(true);
+  const [ocupado, setOcupado] = useState(null); // id del pedido que se está guardando
   const [seleccionados, setSeleccionados] = useState({});
   const [filtroEstado, setFiltroEstado] = useState('TODOS');
   const [mensaje, setMensaje] = useState(null);
 
   const mostrarMensaje = (texto, tipo = 'success') => {
     setMensaje({ texto, tipo });
-    setTimeout(() => setMensaje(null), 4000);
+    setTimeout(() => setMensaje(null), 5000);
   };
 
-  const asignar = (pedidoId) => {
-    const rutChofer = seleccionados[pedidoId];
-    if (!rutChofer) {
+  const cargar = useCallback(async () => {
+    setCargando(true);
+    try {
+      const [listaPedidos, listaRepartidores] = await Promise.all([
+        pedidoApiService.listar(),
+        pedidoApiService.listarRepartidores(),
+      ]);
+      setPedidos(listaPedidos);
+      setRepartidores(listaRepartidores);
+    } catch (err) {
+      setMensaje({ texto: obtenerMensajeError(err), tipo: 'danger' });
+    } finally {
+      setCargando(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    cargar();
+  }, [cargar]);
+
+  
+  const reemplazar = (actualizado) =>
+    setPedidos((lista) => lista.map((p) => (p.id === actualizado.id ? actualizado : p)));
+
+
+  const asignar = async (pedido) => {
+    const rut = seleccionados[pedido.id];
+    if (!rut) {
       mostrarMensaje('Selecciona un repartidor antes de presionar Asignar.', 'warning');
       return;
     }
-    const chofer = repartidores.find((r) => r.rut === rutChofer);
-    setPedidos(pedidoService.asignarRepartidor(pedidoId, rutChofer, chofer?.nombre || ''));
-    mostrarMensaje(`Pedido #${pedidoId} asignado a ${chofer?.nombre}.`);
+    setOcupado(pedido.id);
+    try {
+      const actualizado = await pedidoApiService.asignarRepartidor(pedido.id, rut);
+      reemplazar(actualizado);
+      mostrarMensaje(`Pedido ${pedido.codigo} asignado a ${actualizado.repartidorNombre}.`);
+    } catch (err) {
+      mostrarMensaje(obtenerMensajeError(err), 'danger');
+    } finally {
+      setOcupado(null);
+    }
+  };
+
+  
+  const cambiarEstado = async (pedido, estado) => {
+    setOcupado(pedido.id);
+    try {
+      const actualizado = await pedidoApiService.cambiarEstado(pedido.id, estado);
+      reemplazar(actualizado);
+      mostrarMensaje(`Pedido ${pedido.codigo} ahora está ${actualizado.estado}.`);
+    } catch (err) {
+      mostrarMensaje(obtenerMensajeError(err), 'danger');
+    } finally {
+      setOcupado(null);
+    }
   };
 
   const pedidosFiltrados =
@@ -75,30 +121,32 @@ export const OperadorPage = () => {
                 onClick={() => setFiltroEstado(f.valor)}
               />
             ))}
-            <Boton texto="🔄" ariaLabel="Actualizar" variante="outline-secondary" tamano="sm" onClick={() => setPedidos(pedidoService.getPedidos())} />
+            <Boton texto="🔄" ariaLabel="Actualizar" variante="outline-secondary" tamano="sm" onClick={cargar} />
           </div>
         </div>
 
-        {pedidosFiltrados.length === 0 ? (
+        {cargando ? (
+          <p className="text-center text-muted py-4 mb-0">Cargando pedidos...</p>
+        ) : pedidosFiltrados.length === 0 ? (
           <p className="text-center text-muted py-4 mb-0">No hay pedidos con el filtro seleccionado.</p>
         ) : (
           <div className="table-responsive">
             <table className="table table-hover align-middle mb-0">
               <thead className="table-light">
                 <tr className="small">
-                  <th>ID</th>
+                  <th>Pedido</th>
                   <th>Cliente / dirección</th>
                   <th>Detalle</th>
                   <th>Total</th>
                   <th>Estado</th>
                   <th>Repartidor</th>
-                  <th className="col-asignar">Asignar repartidor</th>
+                  <th className="col-asignar">Acciones</th>
                 </tr>
               </thead>
               <tbody>
                 {pedidosFiltrados.map((pedido) => (
                   <tr key={pedido.id}>
-                    <td className="fw-bold text-danger">#{pedido.id}</td>
+                    <td className="fw-bold text-danger">{pedido.codigo}</td>
                     <td>
                       <strong className="d-block small">{pedido.clienteNombre}</strong>
                       <small className="text-muted">{pedido.direccion}{pedido.zona ? ` · ${pedido.zona}` : ''}</small>
@@ -108,23 +156,34 @@ export const OperadorPage = () => {
                     <td><Etiqueta estado={pedido.estado} /></td>
                     <td className="small fw-bold">{pedido.repartidorNombre || 'Sin asignar'}</td>
                     <td>
-                      {pedido.estado === 'ENTREGADO' ? (
-                        <span className="small text-muted">Pedido cerrado</span>
-                      ) : (
-                        <div className="d-flex align-items-center gap-2">
-                          <select
-                            className="form-select form-select-sm"
-                            aria-label={`Repartidor para ${pedido.id}`}
-                            value={seleccionados[pedido.id] ?? pedido.repartidorRut ?? ''}
-                            onChange={(e) => setSeleccionados({ ...seleccionados, [pedido.id]: e.target.value })}
-                          >
-                            <option value="">-- Seleccionar --</option>
-                            {repartidores.map((r) => (
-                              <option key={r.rut} value={r.rut}>{r.nombre}</option>
-                            ))}
-                          </select>
-                          <Boton texto="Asignar" variante="danger" tamano="sm" onClick={() => asignar(pedido.id)} />
+                      {pedido.estado === 'PENDIENTE' ? (
+                        <div className="d-flex flex-column gap-2">
+                          <div className="d-flex align-items-center gap-2">
+                            <select
+                              className="form-select form-select-sm"
+                              aria-label={`Repartidor para ${pedido.codigo}`}
+                              value={seleccionados[pedido.id] ?? pedido.repartidorRut ?? ''}
+                              onChange={(e) => setSeleccionados({ ...seleccionados, [pedido.id]: e.target.value })}
+                            >
+                              <option value="">-- Seleccionar --</option>
+                              {repartidores.map((r) => (
+                                <option key={r.rut} value={r.rut}>{r.nombre}</option>
+                              ))}
+                            </select>
+                            <Boton texto="Asignar" variante="danger" tamano="sm" disabled={ocupado === pedido.id} onClick={() => asignar(pedido)} />
+                          </div>
+                          <Boton
+                            texto="Despachar (EN CAMINO)"
+                            variante="outline-primary"
+                            tamano="sm"
+                            disabled={ocupado === pedido.id}
+                            onClick={() => cambiarEstado(pedido, 'EN CAMINO')}
+                          />
                         </div>
+                      ) : (
+                        <span className="small text-muted">
+                          {pedido.estado === 'EN CAMINO' ? 'En ruta con el repartidor' : 'Pedido cerrado'}
+                        </span>
                       )}
                     </td>
                   </tr>

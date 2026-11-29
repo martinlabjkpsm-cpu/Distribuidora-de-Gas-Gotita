@@ -1,9 +1,10 @@
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { MainLayoutTemplate } from '../components/Templates/MainLayoutTemplate';
 import { Boton, Etiqueta } from '../components/Atoms';
 import { TarjetaResumenCaja } from '../components/Molecules';
 import { useAuth } from '../context/AuthContext';
-import { pedidoService } from '../services/pedidoService';
+import { pedidoApiService } from '../services/pedidoApiService';
+import { obtenerMensajeError } from '../services/errores';
 import { formatearMoneda } from '../utils/formato';
 import { useTituloPagina } from '../hooks/useTituloPagina';
 
@@ -11,29 +12,60 @@ import { useTituloPagina } from '../hooks/useTituloPagina';
 export const RepartidorPage = () => {
   useTituloPagina('Mis entregas');
   const { usuario } = useAuth();
+  const esRepartidor = String(usuario?.rol).toUpperCase() === 'REPARTIDOR';
 
-  const leerMisPedidos = () =>
-    pedidoService.getPedidos().filter((p) => p.repartidorRut === usuario?.rut);
-
-  const [misPedidos, setMisPedidos] = useState(leerMisPedidos);
+  const [misPedidos, setMisPedidos] = useState([]);
+  const [rendicion, setRendicion] = useState(null);
+  const [cargando, setCargando] = useState(true);
+  const [ocupado, setOcupado] = useState(null);
   const [filtroEstado, setFiltroEstado] = useState('TODOS');
   const [notificacion, setNotificacion] = useState(null);
 
-  const cambiarEstado = (pedidoId, nuevoEstado) => {
-    pedidoService.cambiarEstado(pedidoId, nuevoEstado);
-    setMisPedidos(leerMisPedidos());
-    setNotificacion(`Pedido #${pedidoId} actualizado a "${nuevoEstado}".`);
-    setTimeout(() => setNotificacion(null), 3500);
+  const avisar = (texto, tipo = 'success') => {
+    setNotificacion({ texto, tipo });
+    setTimeout(() => setNotificacion(null), 4000);
+  };
+
+  const cargar = useCallback(async () => {
+    setCargando(true);
+    try {
+      const lista = await pedidoApiService.listar();
+     setMisPedidos(esRepartidor ? lista : lista.filter((p) => p.repartidorRut === usuario?.rut));
+     if (esRepartidor) setRendicion(await pedidoApiService.rendicion());
+    } catch (err) {
+      setNotificacion({ texto: obtenerMensajeError(err), tipo: 'danger' });
+    } finally {
+      setCargando(false);
+    }
+  }, [esRepartidor, usuario?.rut]);
+
+  useEffect(() => {
+    cargar();
+  }, [cargar]);
+
+  const cambiarEstado = async (pedido, nuevoEstado) => {
+    setOcupado(pedido.id);
+    try {
+      await pedidoApiService.cambiarEstado(pedido.id, nuevoEstado);
+      avisar(`Pedido ${pedido.codigo} actualizado a "${nuevoEstado}".`);
+      await cargar();
+    } catch (err) {
+      avisar(obtenerMensajeError(err), 'danger'); 
+    } finally {
+      setOcupado(null);
+    }
   };
 
   const pedidosFiltrados =
     filtroEstado === 'TODOS' ? misPedidos : misPedidos.filter((p) => p.estado === filtroEstado);
   const entregados = misPedidos.filter((p) => p.estado === 'ENTREGADO');
-  const totalRecaudado = entregados.reduce((acc, p) => acc + (p.total || 0), 0);
+  const totalRecaudado = rendicion ? rendicion.totalARendir : entregados.reduce((acc, p) => acc + (p.total || 0), 0);
 
   return (
     <MainLayoutTemplate tituloHeader={`Mis entregas - ${usuario?.nombre || 'Repartidor'}`}>
-      {notificacion && <div className="alert alert-success text-center fw-bold" role="alert">✓ {notificacion}</div>}
+      {notificacion && (
+        <div className={`alert alert-${notificacion.tipo} text-center fw-bold`} role="alert">{notificacion.texto}</div>
+      )}
 
       <div className="row row-cols-1 row-cols-sm-3 g-2 mb-3">
         <div className="col"><TarjetaResumenCaja titulo="Por entregar" monto={misPedidos.length - entregados.length} esDinero={false} /></div>
@@ -47,11 +79,13 @@ export const RepartidorPage = () => {
           {['TODOS', 'PENDIENTE', 'EN CAMINO', 'ENTREGADO'].map((est) => (
             <Boton texto={est} key={est} variante={filtroEstado === est ? 'dark' : 'outline-dark'} tamano="sm" onClick={() => setFiltroEstado(est)} />
           ))}
-          <Boton texto="🔄" ariaLabel="Actualizar" variante="outline-secondary" tamano="sm" onClick={() => setMisPedidos(leerMisPedidos())} />
+          <Boton texto="🔄" ariaLabel="Actualizar" variante="outline-secondary" tamano="sm" onClick={cargar} />
         </div>
       </div>
 
-      {pedidosFiltrados.length === 0 ? (
+      {cargando ? (
+        <div className="card p-4 text-center text-muted">Cargando tus pedidos...</div>
+      ) : pedidosFiltrados.length === 0 ? (
         <div className="card p-4 text-center text-muted">No tienes pedidos en estado "{filtroEstado}".</div>
       ) : (
         <div className="row row-cols-1 row-cols-md-2 g-3">
@@ -59,7 +93,7 @@ export const RepartidorPage = () => {
             <div className="col" key={ped.id}>
               <div className="card h-100 shadow-sm">
                 <div className="card-header bg-white d-flex justify-content-between align-items-center">
-                  <strong className="text-danger">#{ped.id}</strong>
+                  <strong className="text-danger">{ped.codigo}</strong>
                   <Etiqueta estado={ped.estado} />
                 </div>
                 <div className="card-body small">
@@ -73,10 +107,10 @@ export const RepartidorPage = () => {
                 </div>
                 <div className="card-footer bg-white border-0 pb-3">
                   {ped.estado === 'PENDIENTE' && (
-                    <Boton texto="Iniciar ruta (en camino)" variante="primary" anchoCompleto onClick={() => cambiarEstado(ped.id, 'EN CAMINO')} />
+                    <Boton texto="Iniciar ruta (en camino)" variante="primary" anchoCompleto disabled={ocupado === ped.id} onClick={() => cambiarEstado(ped, 'EN CAMINO')} />
                   )}
                   {ped.estado === 'EN CAMINO' && (
-                    <Boton texto="✓ Confirmar entrega y cobro" variante="success" anchoCompleto onClick={() => cambiarEstado(ped.id, 'ENTREGADO')} />
+                    <Boton texto="✓ Confirmar entrega y cobro" variante="success" anchoCompleto disabled={ocupado === ped.id} onClick={() => cambiarEstado(ped, 'ENTREGADO')} />
                   )}
                   {ped.estado === 'ENTREGADO' && <p className="text-success fw-bold text-center small mb-0">Pedido entregado</p>}
                 </div>

@@ -14,7 +14,8 @@ export const OfertasPage = () => {
   const { agregarAlCarrito } = useCart();
   const [aviso, setAviso] = useState('');
 
-  const destacados = productos.filter((p) => codigosDestacados.includes(p.codigo));
+  // destacado viene de la API; la lista fija queda de respaldo.
+  const destacados = productos.filter((p) => p.destacado || codigosDestacados.includes(p.codigo));
 
   return (
     <MainLayoutTemplate tituloHeader="Ofertas y destacados">
