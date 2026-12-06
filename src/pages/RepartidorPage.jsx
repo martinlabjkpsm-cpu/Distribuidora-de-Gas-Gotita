@@ -2,13 +2,13 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { MainLayoutTemplate } from '../components/Templates/MainLayoutTemplate';
 import { Boton, Etiqueta } from '../components/Atoms';
 import { TarjetaResumenCaja } from '../components/Molecules';
+import { PanelUbicacionRepartidor } from '../components/Organisms/PanelUbicacionRepartidor';
 import { useAuth } from '../context/AuthContext';
 import { pedidoApiService } from '../services/pedidoApiService';
 import { obtenerMensajeError } from '../services/errores';
 import { formatearMoneda } from '../utils/formato';
 import { useTituloPagina } from '../hooks/useTituloPagina';
 
-// Página: el repartidor ve SOLO sus pedidos y cambia el estado (EN CAMINO -> ENTREGADO).
 export const RepartidorPage = () => {
   useTituloPagina('Mis entregas');
   const { usuario } = useAuth();
@@ -30,8 +30,8 @@ export const RepartidorPage = () => {
     setCargando(true);
     try {
       const lista = await pedidoApiService.listar();
-     setMisPedidos(esRepartidor ? lista : lista.filter((p) => p.repartidorRut === usuario?.rut));
-     if (esRepartidor) setRendicion(await pedidoApiService.rendicion());
+      setMisPedidos(esRepartidor ? lista : lista.filter((p) => p.repartidorRut === usuario?.rut));
+      if (esRepartidor) setRendicion(await pedidoApiService.rendicion());
     } catch (err) {
       setNotificacion({ texto: obtenerMensajeError(err), tipo: 'danger' });
     } finally {
@@ -50,7 +50,7 @@ export const RepartidorPage = () => {
       avisar(`Pedido ${pedido.codigo} actualizado a "${nuevoEstado}".`);
       await cargar();
     } catch (err) {
-      avisar(obtenerMensajeError(err), 'danger'); 
+      avisar(obtenerMensajeError(err), 'danger');
     } finally {
       setOcupado(null);
     }
@@ -72,6 +72,9 @@ export const RepartidorPage = () => {
         <div className="col"><TarjetaResumenCaja titulo="Entregados" monto={entregados.length} esDinero={false} color="success" /></div>
         <div className="col"><TarjetaResumenCaja titulo="Dinero a rendir" monto={totalRecaudado} color="dark" /></div>
       </div>
+
+      {/* Mapa: comparte su ubicación y ve los puntos de entrega (POST /ubicaciones) */}
+      {esRepartidor && <PanelUbicacionRepartidor pedidos={misPedidos} />}
 
       <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3 bg-white p-2 border rounded shadow-sm">
         <span className="fw-bold small">Hoja de ruta:</span>

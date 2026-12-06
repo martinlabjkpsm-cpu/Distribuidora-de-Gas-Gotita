@@ -8,7 +8,6 @@ vi.mock('./api', () => ({
   api: { get: vi.fn(), post: vi.fn(), put: vi.fn(), patch: vi.fn(), delete: vi.fn() },
 }));
 
-
 const pedidoApi = {
   id: 1,
   codigo: 'PED-1001',
@@ -42,6 +41,8 @@ describe('pedidoApiService', () => {
       tipoTarifa: 'RESIDENCIAL',
       direccion: 'Av. Libertad 123',
       zona: 'Zona Centro',
+      latitud: null,
+      longitud: null,
       indicaciones: null,
       metodoPago: 'EFECTIVO',
     });
@@ -96,5 +97,46 @@ describe('pedidoApiService', () => {
 
     expect(api.get).toHaveBeenCalledWith('/usuarios/repartidores');
     expect(lista[0].rut).toBe('33333333-3');
+  });
+
+  it('enviarUbicacion hace POST /ubicaciones con latitud y longitud numéricas', async () => {
+    api.post.mockResolvedValue({ data: { latitud: -36.6066, longitud: -72.1034, fechaHora: '2026-12-02T16:00:00' } });
+
+    await pedidoApiService.enviarUbicacion('-36.6066', '-72.1034');
+
+    expect(api.post).toHaveBeenCalledWith('/ubicaciones', { latitud: -36.6066, longitud: -72.1034 });
+  });
+
+  it('seguimiento convierte EN_CAMINO y entrega la ubicación del repartidor', async () => {
+    api.get.mockResolvedValue({
+      data: {
+        pedidoId: 1, codigo: 'PED-1001', estado: 'EN_CAMINO', direccion: 'Av. Libertad 123',
+        latitudEntrega: -36.61, longitudEntrega: -72.1, repartidorNombre: 'Juan',
+        ubicacionRepartidor: { latitud: -36.6, longitud: -72.09, fechaHora: '2026-12-02T16:00:00' },
+      },
+    });
+
+    const datos = await pedidoApiService.seguimiento(1);
+
+    expect(api.get).toHaveBeenCalledWith('/pedidos/1/seguimiento');
+    expect(datos.estado).toBe('EN CAMINO');
+    expect(datos.ubicacionRepartidor.latitud).toBe(-36.6);
+  });
+
+  it('seguimiento de un pedido ajeno: la API responde 403 y el error sube', async () => {
+    const error403 = { response: { status: 403, data: { mensaje: 'No tienes permiso para ver este pedido' } } };
+    api.get.mockRejectedValue(error403);
+
+    await expect(pedidoApiService.seguimiento(99)).rejects.toBe(error403);
+    expect(obtenerMensajeError(error403)).toBe('No tienes permiso para ver este pedido');
+  });
+
+  it('crear envía el punto de entrega marcado en el mapa', async () => {
+    api.post.mockResolvedValue({ data: { ...pedidoApi, estado: 'PENDIENTE' } });
+    const despacho = { direccion: 'Av. Libertad 123', zona: 'Zona Centro', indicaciones: '', metodoPago: 'EFECTIVO', latitud: -36.61, longitud: -72.1 };
+
+    await pedidoApiService.crear({ carrito: [{ codigo: 'CL002', cantidad: 1 }], despacho, tipoTarifa: 'RESIDENCIAL' });
+
+    expect(api.post.mock.calls[0][1]).toMatchObject({ latitud: -36.61, longitud: -72.1 });
   });
 });

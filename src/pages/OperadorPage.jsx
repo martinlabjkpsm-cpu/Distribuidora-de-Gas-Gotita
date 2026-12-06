@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { MainLayoutTemplate } from '../components/Templates/MainLayoutTemplate';
 import { Title, Boton, Etiqueta } from '../components/Atoms';
 import { TarjetaResumenCaja } from '../components/Molecules';
+import { MapaPedidos } from '../components/Organisms/MapaPedidos';
 import { pedidoApiService } from '../services/pedidoApiService';
 import { obtenerMensajeError } from '../services/errores';
 import { formatearMoneda } from '../utils/formato';
@@ -14,8 +15,6 @@ const estadosFiltro = [
   { valor: 'ENTREGADO', texto: 'Entregados', color: 'success' },
 ];
 
-// Página: la operadora ve todos los pedidos, los asigna a un repartidor y los despacha.
-
 export const OperadorPage = () => {
   useTituloPagina('Central de despacho');
 
@@ -25,6 +24,7 @@ export const OperadorPage = () => {
   const [ocupado, setOcupado] = useState(null); // id del pedido que se está guardando
   const [seleccionados, setSeleccionados] = useState({});
   const [filtroEstado, setFiltroEstado] = useState('TODOS');
+  const [soloHoy, setSoloHoy] = useState(true); // por defecto, los pedidos del día
   const [mensaje, setMensaje] = useState(null);
 
   const mostrarMensaje = (texto, tipo = 'success') => {
@@ -52,10 +52,8 @@ export const OperadorPage = () => {
     cargar();
   }, [cargar]);
 
-  
   const reemplazar = (actualizado) =>
     setPedidos((lista) => lista.map((p) => (p.id === actualizado.id ? actualizado : p)));
-
 
   const asignar = async (pedido) => {
     const rut = seleccionados[pedido.id];
@@ -75,7 +73,6 @@ export const OperadorPage = () => {
     }
   };
 
-  
   const cambiarEstado = async (pedido, estado) => {
     setOcupado(pedido.id);
     try {
@@ -89,8 +86,10 @@ export const OperadorPage = () => {
     }
   };
 
+  const hoy = new Date().toLocaleDateString('sv-SE'); // formato AAAA-MM-DD en hora local
+  const delDia = soloHoy ? pedidos.filter((p) => String(p.fecha).slice(0, 10) === hoy) : pedidos;
   const pedidosFiltrados =
-    filtroEstado === 'TODOS' ? pedidos : pedidos.filter((p) => p.estado === filtroEstado);
+    filtroEstado === 'TODOS' ? delDia : delDia.filter((p) => p.estado === filtroEstado);
   const contar = (estado) => pedidos.filter((p) => p.estado === estado).length;
 
   return (
@@ -107,6 +106,17 @@ export const OperadorPage = () => {
         <div className="col"><TarjetaResumenCaja titulo="En camino" monto={contar('EN CAMINO')} esDinero={false} color="info" /></div>
         <div className="col"><TarjetaResumenCaja titulo="Entregados" monto={contar('ENTREGADO')} esDinero={false} color="success" /></div>
       </div>
+
+      <div className="form-check form-switch mb-3">
+        <input className="form-check-input" type="checkbox" role="switch" id="solo-hoy"
+          checked={soloHoy} onChange={(e) => setSoloHoy(e.target.checked)} />
+        <label className="form-check-label small fw-bold" htmlFor="solo-hoy">
+          Solo pedidos de hoy ({delDia.length})
+        </label>
+      </div>
+
+      {/* Mapa con los pedidos filtrados, un color por estado */}
+      <MapaPedidos pedidos={pedidosFiltrados} />
 
       <div className="card shadow-sm border bg-white p-3">
         <div className="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3 pb-3 border-bottom">
