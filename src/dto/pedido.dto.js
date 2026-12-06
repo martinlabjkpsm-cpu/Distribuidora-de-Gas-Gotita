@@ -1,7 +1,5 @@
 // DTOs de pedidos: arman el cuerpo que espera la API (PedidoDtos.java)
 
-
-
 const estadosDesdeApi = {
   PENDIENTE: 'PENDIENTE',
   EN_CAMINO: 'EN CAMINO',
@@ -17,19 +15,18 @@ export const crearPedidoRequestDto = ({ carrito, despacho, tipoTarifa }) => ({
   tipoTarifa,
   direccion: despacho.direccion.trim(),
   zona: despacho.zona,
+  latitud: despacho.latitud ?? null, // punto marcado en el mapa (opcional en la API)
+  longitud: despacho.longitud ?? null,
   indicaciones: despacho.indicaciones ? despacho.indicaciones.trim() : null,
   metodoPago: despacho.metodoPago,
 });
 
-
 export const asignarRepartidorRequestDto = (rutRepartidor) => ({ rutRepartidor });
 
-// PATCH /pedidos/{id}/estado → CambiarEstadoRequest
 export const cambiarEstadoRequestDto = (estado, comprobante = null) => ({
   estado: estadoHaciaApi(estado),
   comprobante: comprobante ? String(comprobante).trim() : null,
 });
-
 
 export const pedidoDesdeApi = (p) => {
   const items = (p.detalles || []).map((d) => ({
@@ -48,6 +45,8 @@ export const pedidoDesdeApi = (p) => {
     repartidorNombre: p.repartidorNombre,
     zona: p.zona,
     direccion: p.direccion,
+    latitud: p.latitud ?? null,
+    longitud: p.longitud ?? null,
     indicaciones: p.indicaciones,
     tipoTarifa: p.tipoTarifa,
     metodoPago: p.metodoPago,
@@ -59,5 +58,19 @@ export const pedidoDesdeApi = (p) => {
   };
 };
 
-
 export const historialDesdeApi = (h) => ({ estado: estadoDesdeApi(h.estado), fechaHora: h.fechaHora });
+
+export const ubicacionRequestDto = (latitud, longitud) => ({ latitud: Number(latitud), longitud: Number(longitud) });
+
+export const seguimientoDesdeApi = (s) => ({
+  pedidoId: s.pedidoId,
+  codigo: s.codigo,
+  estado: estadoDesdeApi(s.estado),
+  direccion: s.direccion,
+  latitudEntrega: s.latitudEntrega ?? null,
+  longitudEntrega: s.longitudEntrega ?? null,
+  repartidorNombre: s.repartidorNombre,
+  ubicacionRepartidor: s.ubicacionRepartidor
+    ? { latitud: s.ubicacionRepartidor.latitud, longitud: s.ubicacionRepartidor.longitud, fechaHora: s.ubicacionRepartidor.fechaHora }
+    : null,
+});

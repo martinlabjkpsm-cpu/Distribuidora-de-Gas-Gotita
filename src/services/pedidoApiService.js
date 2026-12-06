@@ -7,16 +7,16 @@ import {
   estadoHaciaApi,
   pedidoDesdeApi,
   historialDesdeApi,
+  ubicacionRequestDto,
+  seguimientoDesdeApi,
 } from '../dto/pedido.dto';
 import { usuarioDesdeApi } from '../dto/usuario.dto';
 
 export const pedidoApiService = {
-
   async crear({ carrito, despacho, tipoTarifa }) {
     const { data } = await api.post('/pedidos', crearPedidoRequestDto({ carrito, despacho, tipoTarifa }));
     return pedidoDesdeApi(data);
   },
-
 
   async listar(estado) {
     const params = estado ? { estado: estadoHaciaApi(estado) } : undefined;
@@ -44,21 +44,30 @@ export const pedidoApiService = {
     return pedidoDesdeApi(data);
   },
 
-
   async eliminar(id) {
     await api.delete(`/pedidos/${id}`);
   },
-
 
   async rendicion() {
     const { data } = await api.get('/pedidos/rendicion');
     return data;
   },
 
-
   async listarRepartidores() {
     const { data } = await api.get('/usuarios/repartidores');
     return data.map(usuarioDesdeApi);
+  },
+
+  
+  async enviarUbicacion(latitud, longitud) {
+    const { data } = await api.post('/ubicaciones', ubicacionRequestDto(latitud, longitud));
+    return data;
+  },
+
+  
+  async seguimiento(id) {
+    const { data } = await api.get(`/pedidos/${id}/seguimiento`);
+    return seguimientoDesdeApi(data);
   },
 };
 

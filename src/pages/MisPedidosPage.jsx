@@ -2,13 +2,16 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { MainLayoutTemplate } from '../components/Templates/MainLayoutTemplate';
 import { Boton, Etiqueta } from '../components/Atoms';
 import { ComprobantePedido } from '../components/Organisms/ComprobantePedido';
+import { SeguimientoPedido } from '../components/Organisms/SeguimientoPedido';
 import { pedidoApiService } from '../services/pedidoApiService';
 import { obtenerMensajeError } from '../services/errores';
 import { useTituloPagina } from '../hooks/useTituloPagina';
 import { formatearMoneda, formatearFecha } from '../utils/formato';
 
-// Página: seguimiento de los pedidos del cliente.
+const CADA_10_SEGUNDOS = 10000;
+const ESTADOS_ACTIVOS = ['PENDIENTE', 'EN CAMINO'];
 
+// Página: seguimiento de los pedidos del cliente.
 export const MisPedidosPage = () => {
   useTituloPagina('Mis pedidos');
   const [pedidos, setPedidos] = useState([]);
@@ -17,15 +20,21 @@ export const MisPedidosPage = () => {
   const [seleccionado, setSeleccionado] = useState(null);
   const [historial, setHistorial] = useState([]);
 
-  const cargar = useCallback(async () => {
-    setCargando(true);
-    setError('');
+  // silencioso = true: actualización automática, sin mostrar "Cargando..." ni borrar la tabla
+  const cargar = useCallback(async ({ silencioso = false } = {}) => {
+    if (!silencioso) {
+      setCargando(true);
+      setError('');
+    }
     try {
-      setPedidos(await pedidoApiService.listar());
+      const lista = await pedidoApiService.listar();
+      setPedidos(lista);
+      // si hay un pedido abierto, se reemplaza por su versión nueva (estado actualizado)
+      setSeleccionado((actual) => (actual ? lista.find((p) => p.id === actual.id) || actual : actual));
     } catch (err) {
-      setError(obtenerMensajeError(err));
+      if (!silencioso) setError(obtenerMensajeError(err));
     } finally {
-      setCargando(false);
+      if (!silencioso) setCargando(false);
     }
   }, []);
 
@@ -33,21 +42,45 @@ export const MisPedidosPage = () => {
     cargar();
   }, [cargar]);
 
-  
-  const verDetalle = async (pedido) => {
-    setSeleccionado(pedido);
+  // Actualización automática solo mientras queden pedidos en curso
+  const hayActivos = pedidos.some((p) => ESTADOS_ACTIVOS.includes(p.estado));
+  useEffect(() => {
+    if (!hayActivos) return undefined;
+    const intervalo = setInterval(() => cargar({ silencioso: true }), CADA_10_SEGUNDOS);
+    return () => clearInterval(intervalo);
+  }, [hayActivos, cargar]);
+
+  // El historial se vuelve a pedir al abrir un pedido y cada vez que cambia su estado
+  const idSeleccionado = seleccionado?.id;
+  const estadoSeleccionado = seleccionado?.estado;
+  useEffect(() => {
+    if (!idSeleccionado) return undefined;
+    let activo = true;
+    pedidoApiService
+      .historial(idSeleccionado)
+      .then((h) => {
+        if (activo) setHistorial(h);
+      })
+      .catch((err) => {
+        if (activo) setError(obtenerMensajeError(err));
+      });
+    return () => {
+      activo = false;
+    };
+  }, [idSeleccionado, estadoSeleccionado]);
+
+  const verDetalle = (pedido) => {
     setHistorial([]);
-    try {
-      setHistorial(await pedidoApiService.historial(pedido.id));
-    } catch (err) {
-      setError(obtenerMensajeError(err));
-    }
+    setSeleccionado(pedido);
   };
 
   return (
     <MainLayoutTemplate tituloHeader="Mis pedidos">
-      <div className="d-flex justify-content-end mb-3">
-        <Boton texto="🔄 Actualizar estados" variante="outline-secondary" tamano="sm" onClick={cargar} disabled={cargando} />
+      <div className="d-flex justify-content-between align-items-center mb-3">
+        <span className="small text-muted">
+          {hayActivos ? 'Los estados se actualizan solos cada 10 segundos.' : ''}
+        </span>
+        <Boton texto="🔄 Actualizar estados" variante="outline-secondary" tamano="sm" onClick={() => cargar()} disabled={cargando} />
       </div>
 
       {error && <div className="alert alert-danger" role="alert">{error}</div>}
@@ -102,6 +135,11 @@ export const MisPedidosPage = () => {
                 ))}
               </ul>
             </div>
+          </div>
+          <div className="col-12">
+            {/* key con el estado: si el pedido cambia de estado, el mapa se reinicia
+                (empieza a seguir al repartidor al pasar a EN CAMINO y se detiene al ENTREGADO) */}
+            <SeguimientoPedido key={`${seleccionado.id}-${seleccionado.estado}`} pedidoId={seleccionado.id} />
           </div>
         </div>
       )}

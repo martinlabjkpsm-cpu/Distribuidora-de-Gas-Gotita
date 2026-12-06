@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Boton } from '../Atoms';
 import { CampoFormulario } from '../Molecules';
+import { MapaGotita, coloresMapa } from './MapaGotita';
 import {
   validarNombreFormulario,
   validarEmailFormulario,
@@ -9,8 +10,7 @@ import {
   sinErrores,
 } from '../../utils/validaciones';
 
-// Organismo: confirmación del pedido (checkout).
-// Si el cliente inició sesión, sus datos llegan en "datosIniciales" y el formulario se completa solo.
+
 export const FormularioPedido = ({ datosIniciales = {}, zonas = [], deshabilitado = false, onEnviar }) => {
   const [nombreInicial = '', ...resto] = String(datosIniciales.nombre || '').split(' ');
 
@@ -22,6 +22,8 @@ export const FormularioPedido = ({ datosIniciales = {}, zonas = [], deshabilitad
     zona: '',
     indicaciones: '',
     metodoPago: 'EFECTIVO',
+    latitud: null, 
+    longitud: null,
   });
   const [errores, setErrores] = useState({});
 
@@ -39,6 +41,7 @@ export const FormularioPedido = ({ datosIniciales = {}, zonas = [], deshabilitad
       email: validarEmailFormulario(datos.email),
       direccion: validarDireccionFormulario(datos.direccion),
       zona: validarCampoObligatorio(datos.zona, 'La zona de despacho'),
+      ubicacion: datos.latitud == null ? 'Toca el mapa para marcar dónde entregamos el gas.' : '',
     };
     setErrores(nuevosErrores);
     if (sinErrores(nuevosErrores)) {
@@ -72,6 +75,25 @@ export const FormularioPedido = ({ datosIniciales = {}, zonas = [], deshabilitad
       <CampoFormulario id="ped-direccion" name="direccion" label="Dirección de entrega"
         placeholder="Ej: Av. Libertad 450, Depto 302" value={datos.direccion}
         onChange={manejarCambio} error={errores.direccion} />
+
+      <div className="mb-3">
+        <span className="form-label d-block small fw-semibold">Punto de entrega (toca el mapa)</span>
+        <MapaGotita
+          etiqueta="Mapa para marcar el punto de entrega"
+          altura={220}
+          onSeleccionar={(latitud, longitud) => {
+            
+            setDatos((actual) => ({ ...actual, latitud, longitud }));
+            setErrores((actual) => ({ ...actual, ubicacion: '' }));
+          }}
+          marcadores={datos.latitud == null ? [] : [{ id: 'entrega', lat: datos.latitud, lng: datos.longitud, color: coloresMapa.entrega, texto: 'Aquí entregamos' }]}
+        />
+        {errores.ubicacion ? (
+          <div className="text-danger small mt-1" role="alert">{errores.ubicacion}</div>
+        ) : (
+          datos.latitud != null && <div className="text-success small mt-1">Punto marcado ✓</div>
+        )}
+      </div>
 
       <CampoFormulario id="ped-zona" name="zona" label="Zona de despacho" value={datos.zona}
         onChange={manejarCambio} options={opcionesZona} error={errores.zona} />
