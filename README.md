@@ -14,9 +14,9 @@ La empresa opera con cuadernos y hojas sueltas, lo que genera falta de trazabili
 |---|---|
 | Frontend (este repositorio) | https://github.com/martinlabjkpsm-cpu/Distribuidora-de-Gas-Gotita |
 | Backend (Spring Boot + PostgreSQL) | https://github.com/martinlabjkpsm-cpu/Distribuidora-de-Gas-Gotita-Backend |
-| Frontend desplegado (EC2 mpi1) | http://44.197.143.61:5173 |
-| API | http://100.50.188.30:8080/api/v1 |
-| Swagger (documentación de la API) | http://100.50.188.30:8080/swagger-ui.html |
+| Frontend desplegado (EC2 mpi1) | http://98.95.65.102:5173 |
+| API | http://54.226.1.248:8080/api/v1 |
+| Swagger (documentación de la API) | http://54.226.1.248:8080/swagger-ui.html |
 
 Las IP son de AWS Academy y cambian si el laboratorio se reinicia.
 
@@ -54,7 +54,7 @@ Reglas de negocio que se ven en pantalla: un pedido no puede pasar a EN CAMINO s
 ## Cómo instalar y ejecutar
 1. Crear el archivo `.env.local` en la raíz (no se sube a GitHub):
    ```
-   VITE_API_URL=http://100.50.188.30:8080/api/v1
+   VITE_API_URL=http://54.226.1.248:8080/api/v1
    ```
 2. Instalar y levantar:
    ```bash
@@ -63,7 +63,7 @@ Reglas de negocio que se ven en pantalla: un pedido no puede pasar a EN CAMINO s
    ```
    En la instancia EC2 corre como servicio `systemd` (`gotita-frontend`), así que arranca solo al prender la máquina.
 
-El backend debe tener en `CORS_ORIGINS` la dirección del frontend (por ejemplo `http://44.197.143.61:5173`).
+El backend debe tener en `CORS_ORIGINS` la dirección del frontend (por ejemplo `http://98.95.65.102:5173`).
 
 ## Cómo probar
 ```bash
