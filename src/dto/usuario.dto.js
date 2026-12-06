@@ -16,13 +16,21 @@ export const crearUsuarioRequestDto = (datos) => ({
   rol: datos.rol,
 });
 
-// PUT /usuarios/{id} → ActualizarUsuarioRequest { nombre, email, telefono }
-// (la API no deja cambiar RUT, rol ni contraseña por esta ruta)
-export const actualizarUsuarioRequestDto = (datos) => ({
-  nombre: datos.nombre.trim(),
-  email: datos.email.trim().toLowerCase(),
-  telefono: limpiarTelefono(datos.telefono),
-});
+// PUT /usuarios/{id} → ActualizarUsuarioRequest { nombre, email, telefono, direccion? }
+// (la API no deja cambiar RUT, rol ni contraseña por esta ruta).
+// La dirección solo viaja si el formulario la trae (Mi perfil); si no viene, la API conserva la que había.
+export const actualizarUsuarioRequestDto = (datos) => {
+  const cuerpo = {
+    nombre: datos.nombre.trim(),
+    email: datos.email.trim().toLowerCase(),
+    telefono: limpiarTelefono(datos.telefono),
+  };
+  if (datos.direccion !== undefined) {
+    const direccion = String(datos.direccion || '').trim();
+    cuerpo.direccion = direccion ? direccion : null;
+  }
+  return cuerpo;
+};
 
 // PATCH /usuarios/{id}/rol → CambiarRolRequest { rol }
 export const cambiarRolRequestDto = (rol) => ({ rol });
@@ -41,4 +49,5 @@ export const usuarioDesdeApi = (u) => ({
   rol: u.rol,
   activo: u.activo,
   fechaRegistro: u.fechaRegistro,
+  direccion: u.direccion || '',
 });

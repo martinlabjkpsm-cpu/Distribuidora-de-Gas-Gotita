@@ -24,6 +24,12 @@ export const pedidoApiService = {
     return data.map(pedidoDesdeApi);
   },
 
+  // Historial de un usuario (solo ADMINISTRADOR): GET /pedidos?clienteId=5 → 403 para otro rol
+  async historialCliente(clienteId) {
+    const { data } = await api.get('/pedidos', { params: { clienteId } });
+    return data.map(pedidoDesdeApi);
+  },
+
   async obtener(id) {
     const { data } = await api.get(`/pedidos/${id}`);
     return pedidoDesdeApi(data);

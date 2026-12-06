@@ -18,7 +18,7 @@ export const FormularioPedido = ({ datosIniciales = {}, zonas = [], deshabilitad
     nombre: nombreInicial,
     apellidos: resto.join(' '),
     email: datosIniciales.email || '',
-    direccion: '',
+    direccion: datosIniciales.direccion || '', // si el cliente guardó su dirección en Mi perfil, se propone aquí
     zona: '',
     indicaciones: '',
     metodoPago: 'EFECTIVO',

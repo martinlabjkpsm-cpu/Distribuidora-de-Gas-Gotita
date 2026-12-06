@@ -8,6 +8,7 @@ const AuthContext = createContext({
   cargando: true,
   login: () => {},
   logout: () => {},
+  actualizarUsuario: () => {},
 });
 
 export const AuthProvider = ({ children }) => {
@@ -59,8 +60,16 @@ export const AuthProvider = ({ children }) => {
     setUsuario(sesion.usuario);
   };
 
+  // Mi perfil: después de guardar en la API, se actualiza el usuario en pantalla y en la sesión
+  // (así el cambio se mantiene al recargar sin volver a iniciar sesión).
+  const actualizarUsuario = (perfil) => {
+    const sesion = leerSesion();
+    if (sesion) guardarSesion({ ...sesion, usuario: perfil });
+    setUsuario(perfil);
+  };
+
   return (
-    <AuthContext.Provider value={{ usuario, cargando, login, logout }}>
+    <AuthContext.Provider value={{ usuario, cargando, login, logout, actualizarUsuario }}>
       {children}
     </AuthContext.Provider>
   );

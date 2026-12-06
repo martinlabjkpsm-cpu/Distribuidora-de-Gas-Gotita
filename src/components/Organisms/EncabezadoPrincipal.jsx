@@ -7,9 +7,16 @@ const enlacesPorRol = {
   CLIENTE: [
     { ruta: '/cliente', texto: 'Hacer pedido' },
     { ruta: '/mis-pedidos', texto: 'Mis pedidos' },
+    { ruta: '/perfil', texto: 'Mi perfil' },
   ],
-  OPERADOR: [{ ruta: '/operador', texto: 'Central de despacho' }],
-  REPARTIDOR: [{ ruta: '/repartidor', texto: 'Mis entregas' }],
+  OPERADOR: [
+    { ruta: '/operador', texto: 'Central de despacho' },
+    { ruta: '/perfil', texto: 'Mi perfil' },
+  ],
+  REPARTIDOR: [
+    { ruta: '/repartidor', texto: 'Mis entregas' },
+    { ruta: '/perfil', texto: 'Mi perfil' },
+  ],
   ADMINISTRADOR: [
     { ruta: '/admin', texto: 'Administración' },
     { ruta: '/operador', texto: 'Despacho' },

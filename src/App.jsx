@@ -22,6 +22,7 @@ import { MisPedidosPage } from './pages/MisPedidosPage';
 import { OperadorPage } from './pages/OperadorPage';
 import { RepartidorPage } from './pages/RepartidorPage';
 import { AdminPage } from './pages/AdminPage';
+import { PerfilPage } from './pages/PerfilPage';
 import { PaginaError } from './pages/PaginaError';
 
 // El mapa de rutas: para cada dirección, qué página se dibuja.
@@ -65,6 +66,11 @@ export const App = () => {
 
               <Route element={<RutaProtegida rolesPermitidos={['ADMINISTRADOR']} />}>
                 <Route path="/admin" element={<AdminPage />} />
+              </Route>
+
+              {/* Mi perfil: cualquier rol con sesión */}
+              <Route element={<RutaProtegida rolesPermitidos={['CLIENTE', 'OPERADOR', 'REPARTIDOR', 'ADMINISTRADOR']} />}>
+                <Route path="/perfil" element={<PerfilPage />} />
               </Route>
 
               {/* Errores */}

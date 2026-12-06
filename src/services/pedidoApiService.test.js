@@ -139,4 +139,11 @@ describe('pedidoApiService', () => {
 
     expect(api.post.mock.calls[0][1]).toMatchObject({ latitud: -36.61, longitud: -72.1 });
   });
+
+  it('historialCliente pide los pedidos de un usuario con ?clienteId (solo administrador)', async () => {
+    api.get.mockResolvedValue({ data: [pedidoApi] });
+    const lista = await pedidoApiService.historialCliente(4);
+    expect(api.get).toHaveBeenCalledWith('/pedidos', { params: { clienteId: 4 } });
+    expect(lista[0].codigo).toBe('PED-1001');
+  });
 });

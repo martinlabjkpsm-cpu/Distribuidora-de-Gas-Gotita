@@ -8,13 +8,15 @@ import { FormularioUsuario } from '../components/Organisms/FormularioUsuario';
 import { TablaUsuarios } from '../components/Organisms/TablaUsuarios';
 import { ComprobantePedido } from '../components/Organisms/ComprobantePedido';
 import { SeccionReporteCaja } from '../components/Organisms/SeccionReporteCaja';
+import { SeccionPerfil } from '../components/Organisms/SeccionPerfil';
+import { FiltroFechas } from '../components/Organisms/FiltroFechas';
+import { TablaCobros } from '../components/Organisms/TablaCobros';
 import { useProductos } from '../context/ProductosContext';
-import { useAuth } from '../context/AuthContext';
 import { usuarioApiService } from '../services/usuarioApiService';
 import { obtenerMensajeError, obtenerErroresDeCampos } from '../services/errores';
 import { pedidoApiService } from '../services/pedidoApiService';
+import { reporteApiService } from '../services/reporteApiService';
 import { formatearMoneda, formatearFecha } from '../utils/formato';
-import { esStockCritico } from '../utils/precios';
 import { useTituloPagina } from '../hooks/useTituloPagina';
 
 const pestanas = [
@@ -25,15 +27,24 @@ const pestanas = [
   { id: 'CATEGORIAS', texto: 'Categorías' },
   { id: 'USUARIOS', texto: 'Usuarios' },
   { id: 'REPORTES', texto: 'Reportes' },
+  { id: 'COBROS', texto: 'Cobros' },
   { id: 'PERFIL', texto: 'Mi perfil' },
 ];
 
 const sumarTotales = (lista) => lista.reduce((acc, p) => acc + (p.total || 0), 0);
 
+// Período por defecto de cobros y reportes: desde el día 1 del mes hasta hoy (hora local, AAAA-MM-DD).
+const aTexto = (fecha) => {
+  const mes = String(fecha.getMonth() + 1).padStart(2, '0');
+  const dia = String(fecha.getDate()).padStart(2, '0');
+  return `${fecha.getFullYear()}-${mes}-${dia}`;
+};
+const hoy = new Date();
+const periodoInicial = { desde: aTexto(new Date(hoy.getFullYear(), hoy.getMonth(), 1)), hasta: aTexto(hoy) };
+
 // Página: panel de administración (solo rol ADMINISTRADOR).
 export const AdminPage = () => {
   useTituloPagina('Panel de administración');
-  const { usuario } = useAuth();
   const {
     productos, categorias, crear, actualizar, eliminar,
     crearCategoria, actualizarCategoria, eliminarCategoria,
@@ -61,6 +72,14 @@ export const AdminPage = () => {
   const [nombreCategoria, setNombreCategoria] = useState('');
   const [porEliminar, setPorEliminar] = useState(null); // confirmación sin window.confirm
 
+  // Datos calculados en el backend (no en el navegador)
+  const [criticos, setCriticos] = useState([]);       // GET /productos/criticos
+  const [cobros, setCobros] = useState([]);           // GET /pagos
+  const [resumen, setResumen] = useState(null);       // GET /reportes/resumen
+  const [historial, setHistorial] = useState([]);     // GET /pedidos?clienteId=
+  const [cargandoReporte, setCargandoReporte] = useState(false);
+  const [errorReporte, setErrorReporte] = useState('');
+
   const avisar = (texto, tipo = 'success') => {
     setMensaje({ texto, tipo });
     setTimeout(() => setMensaje(null), 4000);
@@ -69,7 +88,56 @@ export const AdminPage = () => {
   const cambiarPestana = (id) => {
     setPestana(id);
     setPorEliminar(null);
-    cargarPedidos();   };
+    setErrorReporte('');
+    cargarPedidos();
+    if (id === 'CRITICOS' || id === 'RESUMEN') cargarCriticos();
+    if (id === 'COBROS') cargarCobros(periodoInicial);
+    if (id === 'REPORTES') cargarResumen(periodoInicial);
+  };
+
+  const cargarCriticos = useCallback(async () => {
+    try {
+      setCriticos(await reporteApiService.listarCriticos());
+    } catch (error) {
+      setErrorReporte(obtenerMensajeError(error));
+    }
+  }, []);
+
+  useEffect(() => {
+    cargarCriticos();
+  }, [cargarCriticos]);
+
+  const cargarCobros = async (filtro) => {
+    setCargandoReporte(true);
+    setErrorReporte('');
+    try {
+      setCobros(await reporteApiService.listarPagos(filtro));
+    } catch (error) {
+      setErrorReporte(obtenerMensajeError(error));
+    } finally {
+      setCargandoReporte(false);
+    }
+  };
+
+  const cargarResumen = async (filtro) => {
+    setCargandoReporte(true);
+    setErrorReporte('');
+    try {
+      setResumen(await reporteApiService.resumen(filtro));
+    } catch (error) {
+      setErrorReporte(obtenerMensajeError(error));
+    } finally {
+      setCargandoReporte(false);
+    }
+  };
+
+  // Historial de un cliente: lo pide a la API con su id (GET /pedidos?clienteId=)
+  useEffect(() => {
+    if (filtroCliente === 'TODOS') return;
+    pedidoApiService.historialCliente(filtroCliente)
+      .then(setHistorial)
+      .catch((error) => setMensaje({ texto: obtenerMensajeError(error), tipo: 'danger' }));
+  }, [filtroCliente]);
 
 
   const cargarPedidos = useCallback(async () => {
@@ -198,12 +266,9 @@ export const AdminPage = () => {
 
   // ---------- Datos calculados ----------
   const entregados = pedidos.filter((p) => p.estado === 'ENTREGADO');
-  const porMetodo = (metodo) => sumarTotales(entregados.filter((p) => p.metodoPago === metodo));
-  const criticos = productos.filter((p) => esStockCritico(p));
   const clientes = usuarios.filter((u) => u.rol === 'CLIENTE');
-  const pedidosFiltrados = filtroCliente === 'TODOS' ? pedidos : pedidos.filter((p) => p.clienteRut === filtroCliente);
+  const pedidosFiltrados = filtroCliente === 'TODOS' ? pedidos : historial;
   const usuariosFiltrados = filtroRol === 'TODOS' ? usuarios : usuarios.filter((u) => u.rol === filtroRol);
-  const repartidores = usuarios.filter((u) => u.rol === 'REPARTIDOR');
 
   return (
     <MainLayoutTemplate tituloHeader="Panel de administración">
@@ -221,6 +286,8 @@ export const AdminPage = () => {
           </div>
         </div>
       )}
+
+      {errorReporte && <div className="alert alert-danger" role="alert">{errorReporte}</div>}
 
       {/* Pestañas: en celular se ordenan en varias filas (flex-wrap) */}
       <div className="d-flex flex-wrap gap-2 mb-4">
@@ -253,7 +320,7 @@ export const AdminPage = () => {
               <select id="filtro-cliente" className="form-select form-select-sm w-auto" value={filtroCliente}
                 onChange={(e) => setFiltroCliente(e.target.value)}>
                 <option value="TODOS">Todos los clientes</option>
-                {clientes.map((c) => <option key={c.rut} value={c.rut}>{c.nombre}</option>)}
+                {clientes.map((c) => <option key={c.id} value={String(c.id)}>{c.nombre}</option>)}
               </select>
             </div>
             <div className="table-responsive bg-white border rounded shadow-sm">
@@ -399,7 +466,7 @@ export const AdminPage = () => {
                   onEditar={(u) => { setUsuarioEditar(u); setErrorUsuario(''); setErroresCamposUsuario({}); }}
                   onCambiarActivo={cambiarActivoUsuario}
                   onEliminar={(u) => setPorEliminar({ tipo: 'usuario', id: u.id, texto: u.nombre })}
-                  onVerHistorial={(u) => { setFiltroCliente(u.rut); cambiarPestana('PEDIDOS'); }}
+                  onVerHistorial={(u) => { setFiltroCliente(String(u.id)); cambiarPestana('PEDIDOS'); }}
                 />
               )}
             </div>
@@ -409,47 +476,66 @@ export const AdminPage = () => {
 
       {pestana === 'REPORTES' && (
         <>
-          <SeccionReporteCaja
-            reporte={{
-              totalVentas: sumarTotales(entregados),
-              efectivo: porMetodo('EFECTIVO'),
-              transferencias: porMetodo('TRANSFERENCIA'),
-              debito: porMetodo('DEBITO'),
-            }}
-          />
-          <Title level={3} className="fs-5 fw-bold mb-3">Rendición por repartidor</Title>
-          <div className="table-responsive bg-white border rounded shadow-sm">
-            <table className="table align-middle mb-0">
-              <thead className="table-light">
-                <tr className="small"><th>Repartidor</th><th>Entregas</th><th>Total recaudado</th><th>Efectivo a rendir</th></tr>
-              </thead>
-              <tbody>
-                {repartidores.map((rep) => {
-                  const suyos = entregados.filter((p) => p.repartidorRut === rep.rut);
-                  return (
-                    <tr key={rep.rut}>
-                      <td><strong className="d-block small">{rep.nombre}</strong><small className="text-muted">{rep.rut}</small></td>
-                      <td>{suyos.length}</td>
-                      <td>{formatearMoneda(sumarTotales(suyos))}</td>
-                      <td>{formatearMoneda(sumarTotales(suyos.filter((p) => p.metodoPago === 'EFECTIVO')))}</td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+          <FiltroFechas valorInicial={periodoInicial} onConsultar={cargarResumen} cargando={cargandoReporte} />
+          {!resumen ? (
+            <p className="text-muted">{cargandoReporte ? 'Cargando reporte...' : 'Elige un período y presiona Consultar.'}</p>
+          ) : (
+            <>
+              <p className="small text-muted mb-3">
+                Período {resumen.desde} a {resumen.hasta}: {resumen.totalPedidos} pedidos. Datos calculados en el servidor.
+              </p>
+              <div className="row row-cols-2 row-cols-lg-4 g-3 mb-4">
+                {Object.entries(resumen.pedidosPorEstado).map(([estado, cantidad]) => (
+                  <div className="col" key={estado}>
+                    <TarjetaResumenCaja titulo={estado.replace('_', ' ')} monto={cantidad} esDinero={false} color="dark" />
+                  </div>
+                ))}
+              </div>
+              <SeccionReporteCaja
+                reporte={{
+                  totalVentas: resumen.totalCobrado,
+                  efectivo: resumen.efectivo,
+                  transferencias: resumen.transferencias,
+                  debito: resumen.debito,
+                }}
+              />
+              <Title level={3} className="fs-5 fw-bold mb-3">Entregas por repartidor</Title>
+              <div className="table-responsive bg-white border rounded shadow-sm mb-3">
+                <table className="table align-middle mb-0">
+                  <thead className="table-light">
+                    <tr className="small"><th>Repartidor</th><th>Entregas</th><th>Total cobrado</th></tr>
+                  </thead>
+                  <tbody>
+                    {resumen.entregasPorRepartidor.length === 0 ? (
+                      <tr><td colSpan="3" className="text-center text-muted py-3">Sin entregas en este período.</td></tr>
+                    ) : (
+                      resumen.entregasPorRepartidor.map((rep) => (
+                        <tr key={rep.rut}>
+                          <td><strong className="d-block small">{rep.nombre}</strong><small className="text-muted">{rep.rut}</small></td>
+                          <td>{rep.entregas}</td>
+                          <td>{formatearMoneda(rep.montoCobrado)}</td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
+              <p className="small mb-0">Productos con stock crítico hoy: <strong>{resumen.productosCriticos}</strong></p>
+            </>
+          )}
         </>
       )}
 
-      {pestana === 'PERFIL' && (
-        <div className="card p-4 shadow-sm max-w-md">
-          <Title level={3} className="fs-5 fw-bold mb-3">Mi perfil</Title>
-          <p className="mb-1"><strong>Nombre:</strong> {usuario?.nombre}</p>
-          <p className="mb-1"><strong>RUT:</strong> {usuario?.rut}</p>
-          <p className="mb-1"><strong>Correo:</strong> {usuario?.email}</p>
-          <p className="mb-0"><strong>Rol:</strong> {usuario?.rol}</p>
-        </div>
+      {pestana === 'COBROS' && (
+        <>
+          <Title level={3} className="fs-5 fw-bold mb-3">Registro de cobros</Title>
+          <p className="small text-muted">Cada cobro se guarda cuando el repartidor confirma la entrega (pago en efectivo al recibir).</p>
+          <FiltroFechas valorInicial={periodoInicial} onConsultar={cargarCobros} cargando={cargandoReporte} />
+          <TablaCobros cobros={cobros} />
+        </>
       )}
+
+      {pestana === 'PERFIL' && <SeccionPerfil />}
     </MainLayoutTemplate>
   );
 };
